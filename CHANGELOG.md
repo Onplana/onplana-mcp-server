@@ -68,6 +68,25 @@ Adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (with a reader and a date) and `BLOCKED` (with what it waits on) honest.
   Uses only tools the Onplana MCP server already exposes.
 
+## [0.2.4] - 2026-12-21
+
+### Security, `onplana-mcp-server` (server template)
+
+- `wrapUserContent` escapes every closing-tag shape a model still reads as
+  one: whitespace around the slash or before `>`, attributes, fullwidth
+  brackets and slash, and zero-width characters in the tag name. The exact
+  and case-varied tags were already escaped.
+- Strings in arrays under a wrapped field are wrapped, at any depth. A key
+  that is text (not an identifier) is wrapped. A circular or very deep
+  result ends in a marker instead of throwing outside the tool's error
+  handling.
+- A dispatcher error reaches the model as a fixed line; the reason is
+  logged. `compensation_input` in `_meta` is wrapped.
+- `requireBearerAuth` checks scopes only when `scopes` is an array, so a
+  string cannot substring-match.
+- `wrapUserText` is exported for callers holding one string.
+- Security reports go to support@onplana.com.
+
 ## [0.1.0] - 2026-05-10
 
 Initial release. Extracted from the Onplana platform's production MCP

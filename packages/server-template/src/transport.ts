@@ -1,5 +1,5 @@
 /**
- * MCP Streamable HTTP transport — stateless mode.
+ * MCP Streamable HTTP transport, stateless mode.
  *
  * The handler factory creates a fresh `Server` + `StreamableHTTPServer
  * Transport` pair per HTTP request. No in-memory session state. Auth
@@ -24,7 +24,7 @@
  *
  * Why per-request server: the SDK's tool registration is per-server-
  * instance. Doing it once at boot would mean tools/list returns the
- * same set for every caller — but in production you want per-caller
+ * same set for every caller, but in production you want per-caller
  * filtering (plan tier, role permission). Per-request lets the
  * dispatcher's `listTools(ctx)` reflect the actual auth context.
  *
@@ -131,11 +131,15 @@ export function createMcpPostHandler(opts: CreateMcpHandlerOptions): RequestHand
       try {
         result = await dispatcher.callTool(toolName, input, ctx)
       } catch (err) {
+        // Report of 2026-12-21: the raw message reached the model unwrapped, and a thrown
+        // message can carry user text. Log it here; the model gets a fixed line.
+        // eslint-disable-next-line no-console
+        console.error('[mcp-server-template] tool dispatch threw:', (err as Error).message)
         return {
           isError: true,
           content: [{
             type: 'text',
-            text: `Tool dispatch failed: ${(err as Error).message}`,
+            text: 'Tool dispatch failed. The server logged the reason.',
           }],
         }
       }
@@ -154,7 +158,7 @@ export function createMcpPostHandler(opts: CreateMcpHandlerOptions): RequestHand
       if (result.compensatesWith) {
         callResult._meta = {
           'compensates_with':   result.compensatesWith,
-          'compensation_input': result.compensationInput,
+          'compensation_input': wrapUserContent(result.compensationInput, promptInjection),
         }
       }
 

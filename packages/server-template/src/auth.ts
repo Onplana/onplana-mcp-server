@@ -2,7 +2,7 @@
  * Bearer-token authentication pattern for the MCP transport.
  *
  * Why a pattern (not a fixed implementation): every platform stores
- * tokens differently — bcrypt-hashed in Postgres, Redis with a TTL,
+ * tokens differently, bcrypt-hashed in Postgres, Redis with a TTL,
  * an external IdP, JWT verification, etc. The transport doesn't care
  * HOW the token resolves; it only cares that it gets back an
  * `AuthContext` (or null for "reject this request").
@@ -48,7 +48,7 @@ import type { AuthContext } from './dispatcher.js'
 export type BearerAuth = (rawToken: string) => Promise<AuthContext | null>
 
 export interface RequireBearerAuthOptions {
-  /** Validator function — see BearerAuth doc. */
+  /** Validator function, see BearerAuth doc. */
   auth: BearerAuth
   /**
    * Optional scope check. If set, the resolved AuthContext.scopes
@@ -57,7 +57,7 @@ export interface RequireBearerAuthOptions {
    * scope conventions can pass whatever check makes sense.
    *
    * If you don't pass this, the middleware accepts any successfully-
-   * resolved token regardless of scope — typical when the consuming
+   * resolved token regardless of scope, typical when the consuming
    * route is its own scope domain.
    */
   requiredScope?: string
@@ -70,9 +70,9 @@ export interface RequireBearerAuthOptions {
  * handlers.
  *
  * Rejection codes:
- *   401 MCP_REQUIRES_BEARER  — no Authorization header / wrong shape
- *   401 MCP_INVALID_TOKEN    — header present but validator returned null
- *   403 SCOPE_DENIED         — token valid but lacks `requiredScope`
+ *   401 MCP_REQUIRES_BEARER , no Authorization header / wrong shape
+ *   401 MCP_INVALID_TOKEN   , header present but validator returned null
+ *   403 SCOPE_DENIED        , token valid but lacks `requiredScope`
  *
  * Usage:
  *
@@ -120,7 +120,8 @@ export function requireBearerAuth(opts: RequireBearerAuthOptions) {
     }
 
     if (requiredScope) {
-      const scopes = ctx.scopes ?? []
+      // Report of 2026-12-21: only an array counts. A string would substring-match ('MCP_AGENT_X'.includes).
+      const scopes = Array.isArray(ctx.scopes) ? ctx.scopes : []
       // 'WILDCARD' is a common platform convention for master-key
       // tokens that bypass per-scope checks. We honour it here by
       // default; if your platform uses different semantics, omit
@@ -143,13 +144,13 @@ export function requireBearerAuth(opts: RequireBearerAuthOptions) {
 
 /**
  * Helper for downstream handlers that need the resolved auth context.
- * Throws if `requireBearerAuth` hasn't run upstream — that's a wiring
+ * Throws if `requireBearerAuth` hasn't run upstream, that's a wiring
  * bug, not a runtime concern.
  */
 export function getAuthContext(req: Request): AuthContext {
   const ctx = (req as Request & { mcpAuth?: AuthContext }).mcpAuth
   if (!ctx) {
-    throw new Error('mcpAuth not set on request — did you forget to mount requireBearerAuth?')
+    throw new Error('mcpAuth not set on request, did you forget to mount requireBearerAuth?')
   }
   return ctx
 }

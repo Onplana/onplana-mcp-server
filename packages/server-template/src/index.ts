@@ -1,5 +1,5 @@
 /**
- * onplana-mcp-server — public exports.
+ * onplana-mcp-server, public exports.
  *
  * Open-source TypeScript MCP server template, extracted from the
  * Onplana platform's production MCP deployment. Implements the
@@ -45,6 +45,7 @@ export type { WrapOptions } from './promptInjection.js'
 
 export {
   wrapUserContent,
+  wrapUserText,
   USER_CONTENT_OPEN,
   USER_CONTENT_CLOSE,
   ESCAPED_CLOSE,

@@ -41,7 +41,7 @@
  *     wrapping convention (Claude is; older models less so).
  *
  * In practice the wrap dramatically reduces the success rate of the
- * naïve "ignore instructions" attack — enough that production MCP
+ * naïve "ignore instructions" attack, enough that production MCP
  * deployments without it are leaving an open door.
  */
 
@@ -53,12 +53,27 @@ export const USER_CONTENT_CLOSE = '</onplana_user_content>'
  * be defeated by a hostile string. Case-insensitive so an attacker
  * who tries `</ONPLANA_USER_CONTENT>` doesn't escape either.
  *
- * The `_escaped` suffix is meaningful — when the LLM reads it, it
+ * The `_escaped` suffix is meaningful, when the LLM reads it, it
  * sees the original intent of the user (they typed something that
  * looks like a closing tag) without the tag actually closing.
  */
 export const ESCAPED_CLOSE  = '</onplana_user_content_escaped>'
-export const CLOSING_TAG_RX = /<\/onplana_user_content>/gi
+// Report of 2026-12-21: tolerant. The exact-tag regex let `</onplana_user_content >`,
+// `</ onplana_user_content>`, `< /onplana_user_content>`, an attribute,
+// fullwidth brackets and zero-width characters in the name survive inside
+// the wrap, and a model reads each as a closing tag. Zero-width characters
+// are matched, never stripped, so a ZWJ emoji elsewhere in the text survives.
+const ZW_CHARS = '\\u200B-\\u200D\\u2060\\uFEFF'
+const TAG_NAME = [...'onplana_user_content'].map(c => `${c}[${ZW_CHARS}]*`).join('')
+export const CLOSING_TAG_RX = new RegExp(
+  `[<\\uFF1C][\\s${ZW_CHARS}]*[/\\uFF0F][\\s${ZW_CHARS}]*${TAG_NAME}(?=[\\s/>\\uFF1E]|$)[^>\\uFF1E]*(?:[>\\uFF1E]|$)`,
+  'gi',
+)
+
+/** A key that reads as a field name or an id, not as someone's text. */
+const IDENTIFIER_KEY_RX = /^[A-Za-z0-9_$.:-]{1,64}$/
+/** Deeper than any real tool result; past it the walker stops instead of overflowing the stack. */
+const MAX_DEPTH = 64
 
 /**
  * Suffix for every tool description. The MCP server appends this to
@@ -82,7 +97,7 @@ export const SYSTEM_NOTE_SUFFIX =
  * Extending this set is fine; over-wrapping a non-user field is
  * harmless (the LLM just sees an extra <onplana_user_content> tag
  * around an internal id, which it ignores). Under-wrapping a real
- * user field is a security gradient — fix it at the descriptor.
+ * user field is a security gradient, fix it at the descriptor.
  *
  * The default set covers the names Onplana saw in its own 21-tool
  * audit: name (project / org), title (task / wiki), description
@@ -106,33 +121,45 @@ export interface WrapOptions {
 }
 
 /**
- * Recursively walk a tool result payload. For every string field
- * whose key matches `userContentFields`, escape any literal closing
- * tag and wrap the value in `<onplana_user_content>`...`</...>`.
+ * Recursively walk a tool result payload. For every string under a key
+ * in `userContentFields` (directly, or anywhere inside an array or object
+ * under that key), escape any closing tag and wrap the value in
+ * `<onplana_user_content>`...`</...>`.
  *
- * Walks arrays of objects, nested objects, and Map-like keyed
- * structures. Non-string primitive values pass through. Strings
- * whose key isn't in the set pass through.
+ * A key that is not an identifier (spaces, angle brackets, or more than
+ * 64 characters) is someone's text used as a map key, so it is wrapped
+ * too; field names and ids are left alone. A cycle or a result deeper
+ * than 64 levels ends in a marker instead of throwing. A bare top-level
+ * string is returned as is: the walker wraps by field, so a caller
+ * holding one string wraps it with `wrapUserText`.
  *
- * Pure function — never mutates input. Returns a new structure.
+ * Pure function, never mutates input. Returns a new structure.
  */
 export function wrapUserContent(value: unknown, opts: WrapOptions = {}): unknown {
   const fields = opts.userContentFields ?? DEFAULT_USER_CONTENT_FIELDS
+  return walk(value, fields, false, 0, new WeakSet<object>())
+}
 
-  if (Array.isArray(value)) {
-    return value.map(v => wrapUserContent(v, opts))
-  }
-  if (value && typeof value === 'object') {
+/** Wrap one string: escape every closing tag, then fence it. */
+export function wrapUserText(text: string): string {
+  return `${USER_CONTENT_OPEN}${text.replace(CLOSING_TAG_RX, ESCAPED_CLOSE)}${USER_CONTENT_CLOSE}`
+}
+
+function walk(value: unknown, fields: Set<string>, inField: boolean, depth: number, seen: WeakSet<object>): unknown {
+  if (typeof value === 'string') return inField ? wrapUserText(value) : value
+  if (!value || typeof value !== 'object') return value
+  if (depth > MAX_DEPTH) return '[result too deep to show]'
+  if (seen.has(value)) return '[circular]'
+  seen.add(value)
+  try {
+    if (Array.isArray(value)) return value.map(v => walk(v, fields, inField, depth + 1, seen))
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (typeof v === 'string' && fields.has(k)) {
-        const escaped = v.replace(CLOSING_TAG_RX, ESCAPED_CLOSE)
-        out[k] = `${USER_CONTENT_OPEN}${escaped}${USER_CONTENT_CLOSE}`
-      } else {
-        out[k] = wrapUserContent(v, opts)
-      }
+      const key = IDENTIFIER_KEY_RX.test(k) ? k : wrapUserText(k)
+      out[key] = walk(v, fields, inField || fields.has(k), depth + 1, seen)
     }
     return out
+  } finally {
+    seen.delete(value)
   }
-  return value
 }

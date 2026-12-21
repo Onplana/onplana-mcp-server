@@ -7,7 +7,7 @@ If you've found a security issue in `onplana-mcp-server`,
 (`https://api.onplana.com/api/mcp/v1`), **do not open a public
 GitHub issue.**
 
-Email **security@onplana.com** with:
+Email **support@onplana.com** with:
 
 - A clear description of the vulnerability
 - Steps to reproduce (proof-of-concept code or curl commands are
@@ -42,18 +42,18 @@ In scope for these packages:
 - Vulnerabilities in `packages/client/` (the typed Onplana MCP
   client SDK)
 - Build / supply-chain issues in our published npm packages
-- Examples (`examples/in-memory/`) — exploitation that an end
+- Examples (`examples/in-memory/`), exploitation that an end
   user could realistically encounter when following our
   documentation
 
-Out of scope here (report directly to security@onplana.com,
+Out of scope here (report directly to support@onplana.com,
 they'll route appropriately):
 
 - Vulnerabilities in the **closed-source Onplana platform** that
-  hosts `https://api.onplana.com` — different threat surface,
+  hosts `https://api.onplana.com`, different threat surface,
   different response ownership
 - Vulnerabilities in **upstream dependencies**
-  (`@modelcontextprotocol/sdk`, `express`, etc.) — please report
+  (`@modelcontextprotocol/sdk`, `express`, etc.), please report
   to those projects directly; we'll bump our pinned versions
   promptly once their fixes ship
 - Theoretical risks without a working PoC
@@ -63,19 +63,19 @@ they'll route appropriately):
 
 High-priority for these packages specifically:
 
-- **Prompt-injection escapes** — strings that pass through
+- **Prompt-injection escapes**, strings that pass through
   `wrapUserContent()` but escape the `<onplana_user_content>`
   airlock when an LLM reads the result. New encoding tricks,
   Unicode bypasses, and tag-injection variants we haven't covered
   are exactly the kind of report we want.
-- **Auth-bypass paths** — ways to invoke `tools/call` without a
+- **Auth-bypass paths**, ways to invoke `tools/call` without a
   valid Bearer token, or to escape `requireScope` checks with a
   PAT lacking the configured scope.
-- **Stateless-mode session leaks** — any way for one MCP request
+- **Stateless-mode session leaks**, any way for one MCP request
   to read or influence another's context.
-- **DoS via the transport** — payload shapes that cause
+- **DoS via the transport**, payload shapes that cause
   unbounded memory or CPU use in the transport layer.
-- **Supply-chain integrity** — issues with our npm-publish
+- **Supply-chain integrity**, issues with our npm-publish
   workflow (NPM_TOKEN scope, provenance signing, etc.).
 
 Lower-priority but still in scope:
